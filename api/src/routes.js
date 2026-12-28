@@ -1,6 +1,8 @@
 import express from 'express';
 import { MAX_CIPHERTEXT_BYTES, MIN_CIPHERTEXT_BYTES } from '@sus/crypto';
+import { ipKeyGenerator } from 'express-rate-limit';
 import { z } from 'zod';
+import { createByteQuota } from './lib/byte-quota.js';
 import { HttpError, notFound } from './lib/errors.js';
 import { limiter } from './middleware/security.js';
 import { validate } from './middleware/validate.js';
@@ -37,6 +39,7 @@ const gone = (state, closedAt) => new HttpError(410, state, GONE[state], { close
 
 export function secretsRouter({ store, config }) {
   const router = express.Router();
+  const reserveBytes = createByteQuota({ limit: config.maxBytesPerIp, windowMs: 24 * HOUR * 1000 });
 
   router.post(
     '/',
@@ -45,7 +48,15 @@ export function secretsRouter({ store, config }) {
     express.json({ limit: Math.ceil(MAX_CIPHERTEXT_BYTES / 3) * 4 + 1024 }),
     validate({ body: createBody }),
     async (req, res) => {
-      const result = await store.create(req.valid.body);
+      // En IPv6 la clave es la subred: una sola persona suele tener millones de direcciones.
+      const release = reserveBytes(ipKeyGenerator(req.ip), req.valid.body.ciphertext.length);
+      if (!release) throw new HttpError(429, 'quota', 'Alcanzaste el máximo de datos por día. Intenta mañana.');
+      let result;
+      try {
+        result = await store.create(req.valid.body);
+      } finally {
+        if (result !== 'created') release();
+      }
       if (result === 'full') throw new HttpError(503, 'full', 'No queda espacio para más secretos. Intenta más tarde.');
       if (result === 'duplicate') throw new HttpError(409, 'duplicate', 'Este secreto ya fue enviado');
       res.status(201).end();

@@ -1,6 +1,7 @@
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { basename, join, parse } from 'node:path';
 import { MAX_CONTENT_BYTES, createReceipt, locateSecret, prepareOpen, sealSecret } from '@sus/crypto';
+import { withoutControls } from './text.js';
 
 const EXPIRY = { '1h': 3600, '1d': 86_400, '7d': 604_800 };
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -55,8 +56,7 @@ async function save(directory, { name, bytes }) {
 }
 
 function cleanName(name) {
-  // eslint-disable-next-line no-control-regex -- los caracteres de control son justo lo que se quita
-  const clean = String(name).split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '_').replace(/^\.+/, '').slice(0, 120);
+  const clean = withoutControls(name).split(/[\\/]/).pop().replace(/[\r\n\t<>:"|?*]/g, '_').replace(/^\.+/, '').slice(0, 120);
   return clean || 'secreto';
 }
 

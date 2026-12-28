@@ -79,7 +79,9 @@ npm run -s secreto -- leer        # pide el enlace
 | Archivos maliciosos | Se descargan con tipo genérico, nunca se abren en el sitio. La terminal limpia el nombre y no pisa archivos. | [`ReadPage.jsx`](web/src/pages/ReadPage.jsx), [`commands.js`](cli/src/commands.js) |
 | Fugas en registros | No se registran el id, la IP, las cabeceras ni el contenido. | [`app.js`](api/src/app.js) |
 | El tamaño delata el contenido | Relleno Padmé: todo secreto corto ocupa lo mismo. | [`crypto`](packages/crypto/src/index.js) |
-| Llenar el disco | Límite por IP, por secreto y de espacio total. | [`config.js`](api/src/config.js) |
+| Llenar el disco | Tope por secreto, 20 MB diarios por IP y tope total. | [`config.js`](api/src/config.js) |
+| Secretos que manejan la terminal de quien los lee | En pantalla, los caracteres de control se muestran como código. Con la salida redirigida, el texto sale exacto. | [`text.js`](cli/src/text.js) |
+| Crear sin la contraseña pedida | Con `--clave`, si queda vacía o no coincide al repetirla, no se crea nada. | [`index.js`](cli/src/index.js) |
 | Compromiso de la API | Su cuenta de MySQL solo accede a una tabla y no puede cambiarla. | [`migrate.js`](api/src/migrate.js) |
 
 ### Límites conocidos
@@ -88,7 +90,8 @@ npm run -s secreto -- leer        # pide el enlace
 - **Quien tenga el enlace puede leerlo.** Si se intercepta, la contraseña enviada por otro medio es la que protege.
 - **Se entrega como máximo una vez.** Si la conexión se corta justo después de borrar, el secreto se pierde y hay que crear otro.
 - **Borrar no es triturar.** El contenido cifrado puede quedar un tiempo en respaldos o en el binlog de MySQL, aunque sin la clave no sirve. `compose.yaml` desactiva el binlog.
-- El límite por IP se cuenta en la memoria del proceso. Con varias instancias hay que llevarlo a un almacén compartido, como Redis.
+- **Muchas IP coordinadas pueden agotar el espacio.** El cupo frena a una sola dirección. Con las opciones por defecto, a unas siete les alcanza para impedir secretos nuevos hasta que venzan los suyos. Los ya creados no se pierden.
+- Los límites por IP se cuentan en la memoria del proceso y se reinician con él. Con varias instancias hay que llevarlos a un almacén compartido, como Redis.
 
 ## Pruebas
 

@@ -23,6 +23,8 @@ const schema = z
     CREATE_RATE_LIMIT: z.coerce.number().int().positive().default(30),
     // Solicitudes por minuto y por IP a toda la API.
     API_RATE_LIMIT: z.coerce.number().int().positive().default(120),
+    // Megabytes que una misma IP puede guardar en 24 horas, para que no agote sola el espacio total.
+    MAX_MB_PER_IP: z.coerce.number().positive().default(20),
     // Espacio total para secretos pendientes, para que nadie llene el disco.
     MAX_STORED_MB: z.coerce.number().positive().default(1024),
     LOG_LEVEL: z.enum(['silent', 'error', 'warn', 'info', 'debug']).default('info'),
@@ -41,6 +43,7 @@ const schema = z
     trustProxy: env.TRUST_PROXY,
     createRateLimit: env.CREATE_RATE_LIMIT,
     apiRateLimit: env.API_RATE_LIMIT,
+    maxBytesPerIp: env.MAX_MB_PER_IP * 1024 * 1024,
     maxStoredBytes: env.MAX_STORED_MB * 1024 * 1024,
     logLevel: env.LOG_LEVEL,
   }));
