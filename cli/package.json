@@ -1,0 +1,8 @@
+{
+  "name": "@sus/cli",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "bin": { "secreto": "./src/index.js" },
+  "dependencies": { "@sus/crypto": "^1.0.0" }
+}

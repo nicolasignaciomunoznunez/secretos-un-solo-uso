@@ -1,0 +1,54 @@
+# Entorno de demostración local. Para producción: HTTPS delante, HTTPS=true y DB_TLS=true.
+name: secretos-un-solo-uso
+
+x-app: &app
+  build: .
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+
+x-env: &env
+  NODE_ENV: production
+  HTTPS: 'false'
+  DB_HOST: db
+  DB_NAME: secretos
+  DB_USER: secretos_app
+  DB_PASSWORD: ${DB_PASSWORD:?define DB_PASSWORD en .env}
+  # La base solo es accesible desde la red interna de Compose.
+  DB_TLS: 'false'
+
+services:
+  db:
+    image: mysql:8.4
+    # Sin binlog: los secretos borrados no quedan, ni cifrados, en el historial de cambios.
+    command: ['--skip-log-bin']
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ADMIN_PASSWORD:?define DB_ADMIN_PASSWORD en .env}
+    volumes: ['db:/var/lib/mysql']
+    healthcheck:
+      # Por TCP: durante la inicialización MySQL solo escucha en el socket.
+      test: ['CMD-SHELL', 'mysqladmin ping -h 127.0.0.1 -uroot -p"$$MYSQL_ROOT_PASSWORD" --silent']
+      interval: 3s
+      retries: 40
+
+  # Único servicio con credenciales administradoras; termina al dejar la base al día.
+  migrate:
+    <<: *app
+    command: ['node', 'api/scripts/migrate.js']
+    environment:
+      <<: *env
+      DB_ADMIN_USER: root
+      DB_ADMIN_PASSWORD: ${DB_ADMIN_PASSWORD}
+    depends_on:
+      db: { condition: service_healthy }
+
+  app:
+    <<: *app
+    environment: *env
+    ports: ['127.0.0.1:3000:3000']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+volumes:
+  db:

@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TEST_DB_ADMIN_USER: root
+      TEST_DB_ADMIN_PASSWORD: solo-para-ci
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          # Base desechable que solo existe durante esta ejecución.
+          MYSQL_ROOT_PASSWORD: solo-para-ci
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -psolo-para-ci"
+          --health-interval 3s --health-timeout 3s --health-retries 40
+    steps:
+      # Acciones fijadas por commit: una etiqueta se puede mover a otro código.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npm run test:e2e
+      - run: npm audit --audit-level=high
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Levanta el entorno completo del README y prueba un ciclo real desde la terminal.
+      - run: |
+          printf 'DB_PASSWORD=%s\nDB_ADMIN_PASSWORD=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
+          docker compose up -d --build --wait app
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: |
+          link=$(printf 'hola desde CI' | node cli/src/index.js crear --vence 1h)
+          test "$(printf %s "$link" | node cli/src/index.js leer)" = 'hola desde CI'
+          ! printf %s "$link" | node cli/src/index.js leer
+      - if: failure()
+        run: docker compose logs
