@@ -19,12 +19,17 @@ describe('lectura única', () => {
     expect(second.res.body.error.details.closedAt).toBeTruthy();
   });
 
-  it('con 20 lecturas simultáneas, solo una lo recibe', async () => {
-    const { linkKey } = await t.createSecret();
-    const results = await Promise.all(Array.from({ length: 20 }, () => t.openSecret(linkKey)));
-    const statuses = results.map(({ res }) => res.status);
-    expect(statuses.filter((s) => s === 200)).toHaveLength(1);
-    expect(statuses.filter((s) => s === 410)).toHaveLength(19);
+  it('con muchas lecturas simultáneas, solo una lo recibe', async () => {
+    // Varias rondas y las pruebas de acceso ya calculadas, para que las lecturas de verdad se crucen.
+    for (let round = 0; round < 10; round++) {
+      const { linkKey, id } = await t.createSecret();
+      const { access } = await prepareOpen(linkKey);
+      const results = await Promise.all(
+        Array.from({ length: 10 }, () => t.store.open(Buffer.from(id, 'base64url'), Buffer.from(access, 'base64url'))),
+      );
+      expect(results.filter((r) => r.result === 'delivered')).toHaveLength(1);
+      expect(results.filter((r) => r.result === 'opened')).toHaveLength(9);
+    }
   });
 
   it('consultar el enlace no lo gasta', async () => {
